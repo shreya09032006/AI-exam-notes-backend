@@ -15,7 +15,10 @@ function extractJSON(rawText) {
     throw new Error('No JSON object found in Gemini response');
   }
   const jsonSlice = cleaned.slice(firstBrace, lastBrace + 1);
-  return JSON.parse(jsonSlice);
+  // Trailing commas before a closing bracket/brace are a common Gemini
+  // mistake and invalid JSON - strip them before attempting to parse.
+  const sanitized = jsonSlice.replace(/,(\s*[}\]])/g, '$1');
+  return JSON.parse(sanitized);
 }
 
 const NOTE_GENERATION_PROMPT = ({ subject, topic, courseClass, mode, difficulty }) => `
@@ -120,11 +123,24 @@ Rules:
 Return ONLY the JSON object, nothing else.
 `;
 
-async function callGeminiForJSON(prompt) {
+async function callGeminiForJSON(prompt, retriesLeft = 2) {
   const model = getModel();
   const result = await model.generateContent(prompt);
   const rawText = result.response.text();
-  return extractJSON(rawText);
+
+  try {
+    return extractJSON(rawText);
+  } catch (err) {
+    // Gemini occasionally returns text that's almost-but-not-quite valid JSON
+    // (e.g. an unescaped apostrophe inside a string breaks the syntax).
+    // Retrying with a fresh generation usually produces valid output rather
+    // than trying to textually patch broken JSON.
+    if (retriesLeft > 0) {
+      console.warn(`JSON parse failed (${err.message}). Retrying generation - ${retriesLeft} attempt(s) left...`);
+      return callGeminiForJSON(prompt, retriesLeft - 1);
+    }
+    throw new Error(`Gemini returned invalid JSON after retries: ${err.message}`);
+  }
 }
 
 async function validateAndFixDiagrams(diagrams) {
