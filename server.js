@@ -11,6 +11,7 @@ const flashcardRoutes = require('./routes/flashcardRoutes');
 const chatRoutes = require('./routes/chatRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const historyRoutes = require('./routes/historyRoutes');
+const pastPaperRoutes = require('./routes/pastPaperRoutes');
 
 const app = express();
 
@@ -28,6 +29,7 @@ app.use('/api/flashcards', flashcardRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/history', historyRoutes);
+app.use('/api/pastpapers', pastPaperRoutes);
 // Error handler (must be last)
 app.use(errorHandler);
 
