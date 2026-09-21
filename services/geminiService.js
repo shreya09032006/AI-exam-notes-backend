@@ -403,9 +403,23 @@ async function generatePastPaperAnalysis({ subject, combinedPaperText, numPapers
   const parsed = await callGeminiForJSON(prompt);
   const validated = validatePastPaperAnalysis(parsed, numPapers);
  
+  const correctedTopicFrequency = recomputeTopicFrequency(validated.topicFrequency, paperTexts);
+ 
+  // Gemini's own "high-yield" picks come from the same call where it guessed
+  // (often unreliable) percentages, so they can drift out of sync with our
+  // corrected numbers above. Rebuild the high-yield list directly from the
+  // corrected data instead - every topic at the highest frequency tier,
+  // capped at 6 so the UI doesn't get overcrowded.
+  const maxPercentage = Math.max(...correctedTopicFrequency.map((t) => t.percentage), 0);
+  const highYieldTopics = correctedTopicFrequency
+    .filter((t) => t.percentage === maxPercentage && maxPercentage > 0)
+    .map((t) => t.topic)
+    .slice(0, 6);
+ 
   return {
     ...validated,
-    topicFrequency: recomputeTopicFrequency(validated.topicFrequency, paperTexts),
+    topicFrequency: correctedTopicFrequency,
+    highYieldTopics: highYieldTopics.length > 0 ? highYieldTopics : validated.highYieldTopics,
   };
 }
  
