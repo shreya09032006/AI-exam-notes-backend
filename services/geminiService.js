@@ -145,24 +145,32 @@ async function callGeminiForJSON(prompt, retriesLeft = 2) {
  
 async function validateAndFixDiagrams(diagrams) {
   const fixed = [];
- 
+
   for (const diagram of diagrams || []) {
     const check = validateMermaidSyntax(diagram.syntax);
- 
+
     if (check.valid) {
-      fixed.push(diagram);
+      fixed.push({
+        type: diagram.type || 'flowchart',
+        title: diagram.title || 'Concept Diagram',
+        syntax: diagram.syntax,
+      });
       continue;
     }
- 
+
     console.warn(`Diagram "${diagram.title}" failed validation: ${check.error}. Attempting fix...`);
- 
+
     try {
       const fixPrompt = DIAGRAM_FIX_PROMPT(diagram.syntax, check.error);
       const corrected = await callGeminiForJSON(fixPrompt);
       const recheck = validateMermaidSyntax(corrected.syntax);
- 
+
       if (recheck.valid) {
-        fixed.push({ type: corrected.type || 'flowchart', title: corrected.title || diagram.title, syntax: corrected.syntax });
+        fixed.push({
+          type: corrected.type || 'flowchart',
+          title: corrected.title || diagram.title || 'Concept Diagram',
+          syntax: corrected.syntax,
+        });
       } else {
         console.warn(`Diagram "${diagram.title}" still invalid after fix attempt: ${recheck.error}. Dropping it.`);
       }
@@ -170,7 +178,7 @@ async function validateAndFixDiagrams(diagrams) {
       console.warn(`Diagram fix attempt threw an error: ${err.message}. Dropping diagram.`);
     }
   }
- 
+
   return fixed;
 }
  
