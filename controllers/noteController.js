@@ -8,7 +8,7 @@ const GENERATE_COST = 1; // credits per note generation
 
 // POST /api/notes/generate
 const generateNote = asyncHandler(async (req, res) => {
-  const { subject, topic, courseClass, mode = 'Detailed', difficulty = 'Standard' } = req.body;
+  const { subject, topic, courseClass, mode = 'Detailed', difficulty = 'Standard', sourceContent = null } = req.body;
 
   if (!subject || !topic || !courseClass) {
     return res.status(400).json({ success: false, message: 'subject, topic, and courseClass are required' });
@@ -22,13 +22,14 @@ const generateNote = asyncHandler(async (req, res) => {
   // Generate content BEFORE deducting credits - a failed generation shouldn't cost the user
   let content;
   try {
-    content = await generateNoteContent({ subject, topic, courseClass, mode, difficulty });
+    content = await generateNoteContent({ subject, topic, courseClass, mode, difficulty, sourceContent: typeof sourceContent === 'string' ? sourceContent.slice(0, 20000) : null });
   } catch (err) {
     console.error('Gemini generation failed:', err.message);
     return res.status(502).json({ success: false, message: 'AI generation failed. Please try again.' });
   }
 
   const note = new Note({
+    source: typeof sourceContent === 'string' && sourceContent.trim() ? 'classroom' : 'manual',
     userId: req.user._id,
     subject,
     topic,

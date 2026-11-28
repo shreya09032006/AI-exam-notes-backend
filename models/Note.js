@@ -46,6 +46,7 @@ const noteSchema = new mongoose.Schema(
     charts: [chartSchema],
     diagrams: [diagramSchema],
     revisionSummary: [{ type: String }],
+    source: { type: String, enum: ['manual', 'classroom'], default: 'manual', index: true },
   },
   { timestamps: true }
 );
@@ -64,6 +65,7 @@ noteSchema.methods.toClientJSON = function () {
     charts: this.charts,
     diagrams: this.diagrams,
     revisionSummary: this.revisionSummary,
+    source: this.source || 'manual',
   };
 };
 

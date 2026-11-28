@@ -30,6 +30,7 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/history', historyRoutes);
 app.use('/api/pastpapers', pastPaperRoutes);
+app.use('/api/classroom', require('./routes/classroomRoutes'));
 // Error handler (must be last)
 app.use(errorHandler);
 

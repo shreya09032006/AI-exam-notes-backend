@@ -2,8 +2,33 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { validateMermaidSyntax } = require('../utils/validateMermaidSyntax');
  
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
- 
+
+const { createResilientModel } = require('./resilientModel');
+const { groqEnabled, groqGenerate } = require('./groqService');
+
+// Gemini first; if it errors (quota/outage) the model wrapper retries the same call on Groq.
 function getModel() {
+  return createResilientModel(getGeminiModel());
+}
+
+// Last resort: if Gemini (including its own JSON retries) still fails, ask Groq once.
+async function callGeminiForJSON(prompt, retriesLeft = 2) {
+  try {
+    return await callGeminiForJSONPrimary(prompt, retriesLeft);
+  } catch (err) {
+    if (err.groqTried || !groqEnabled()) throw err;
+    console.warn('Gemini JSON path failed (' + String(err.message).slice(0, 120) + '). Falling back to Groq...');
+    err.groqTried = true;
+    try {
+      return extractJSON(await groqGenerate(prompt));
+    } catch (groqErr) {
+      console.warn('Groq JSON fallback also failed: ' + String(groqErr.message).slice(0, 120));
+      throw err;
+    }
+  }
+}
+ 
+function getGeminiModel() {
   return genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || 'gemini-2.5-flash' });
 }
  
@@ -21,7 +46,7 @@ function extractJSON(rawText) {
   return JSON.parse(sanitized);
 }
  
-const NOTE_GENERATION_PROMPT = ({ subject, topic, courseClass, mode, difficulty }) => `
+const NOTE_GENERATION_PROMPT = ({ subject, topic, courseClass, mode, difficulty, sourceContent = null }) => `
 You are an expert exam-prep content generator. Generate exam-oriented study notes as STRICT JSON ONLY - no markdown, no prose outside the JSON, no code fences.
  
 Input:
@@ -30,6 +55,7 @@ Input:
 - Topic: ${topic}
 - Mode: ${mode}
 - Difficulty: ${difficulty}
+${sourceContent ? `- Source material (from the student's Google Classroom). Base the notes ONLY on this material - do not add facts it does not support. If it is thin, keep the notes short instead of padding:\n${sourceContent}` : ''}
  
 Return an object with EXACTLY this shape:
 {
@@ -123,7 +149,7 @@ Rules:
 Return ONLY the JSON object, nothing else.
 `;
  
-async function callGeminiForJSON(prompt, retriesLeft = 2) {
+async function callGeminiForJSONPrimary(prompt, retriesLeft = 2) {
   const model = getModel();
   const result = await model.generateContent(prompt);
   const rawText = result.response.text();
@@ -182,8 +208,8 @@ async function validateAndFixDiagrams(diagrams) {
   return fixed;
 }
  
-async function generateNoteContent({ subject, topic, courseClass, mode, difficulty }) {
-  const prompt = NOTE_GENERATION_PROMPT({ subject, topic, courseClass, mode, difficulty });
+async function generateNoteContent({ subject, topic, courseClass, mode, difficulty, sourceContent = null }) {
+  const prompt = NOTE_GENERATION_PROMPT({ subject, topic, courseClass, mode, difficulty, sourceContent });
   const parsed = await callGeminiForJSON(prompt);
  
   const validatedDiagrams = await validateAndFixDiagrams(parsed.diagrams);
