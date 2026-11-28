@@ -18,7 +18,7 @@ async function dFetch(path, token, asBuffer) {
 
 const clean = (t) => String(t || '').replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
-async function fileText(id, token) {
+async function fileText(id, token, maxChars = MAX_CHARS_PER_FILE) {
   const fid = encodeURIComponent(id);
   const meta = await dFetch(`/files/${fid}?fields=name,mimeType,size&supportsAllDrives=true`, token);
   const mt = meta.mimeType;
@@ -38,7 +38,7 @@ async function fileText(id, token) {
   }
   text = clean(text);
   if (text.length < 30) throw new Error('no readable text found (a scanned/image-only file?)');
-  return { title: meta.name, text: text.slice(0, MAX_CHARS_PER_FILE) };
+  return { title: meta.name, text: text.slice(0, maxChars) };
 }
 
 module.exports = { fileText };

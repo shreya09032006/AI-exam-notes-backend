@@ -116,3 +116,14 @@ exports.extractFiles = async (req, res) => {
   }));
   res.json({ files });
 };
+
+exports.gather = async (req, res) => {
+  const { accessToken, topic } = req.body;
+  if (!accessToken || typeof topic !== 'string' || !topic.trim()) return res.status(400).json({ message: 'Missing access token or topic' });
+  try {
+    res.json(await require('../services/classroomGather').gather(accessToken, topic.trim().slice(0, 200)));
+  } catch (err) {
+    if (err.userMessage) return res.status(400).json({ message: err.userMessage });
+    sendError(res, err);
+  }
+};
