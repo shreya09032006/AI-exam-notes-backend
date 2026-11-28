@@ -107,12 +107,16 @@ const friendly = (e) => {
 };
 
 exports.extractFiles = async (req, res) => {
-  const { accessToken, fileIds } = req.body;
+  const { accessToken, fileIds, topic, budget } = req.body;
+  const cap = Math.min(15000, Math.max(2000, Number(budget) || 15000));
   if (!accessToken || !Array.isArray(fileIds)) return res.status(400).json({ message: 'Missing access token or files' });
   const ids = [...new Set(fileIds.filter((x) => typeof x === 'string'))].slice(0, 10);
   const files = await Promise.all(ids.map(async (id) => {
-    try { return { id, ...(await fileText(id, accessToken)) }; }
-    catch (e) { return { id, error: friendly(e) }; }
+    try {
+      const r = await fileText(id, accessToken, 150000);
+      return { id, title: r.title, text: require('../services/classroomGather').relevant(r.text, typeof topic === 'string' ? topic : '', cap) };
+    }
+    catch (e) { console.warn('Drive read failed for ' + id + ': ' + e.message + ' ' + (e.detail || '')); return { id, error: require('../services/driveText').driveReason(e) }; }
   }));
   res.json({ files });
 };

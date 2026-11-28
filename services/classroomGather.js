@@ -1,6 +1,6 @@
 // Finds the Google Classroom material (posts + Drive files) that matches a topic,
 // across all of the student's active classes, and returns it as source text for note generation.
-const { fileText } = require('./driveText');
+const { fileText, driveReason } = require('./driveText');
 
 const BASE = 'https://classroom.googleapis.com/v1';
 const BUDGET = 18000;      // total characters of source text we return
@@ -117,7 +117,7 @@ async function gather(token, topic) {
   for (let i = 0; i < wanted.length; i += 3) {
     const got = await Promise.all(wanted.slice(i, i + 3).map(async (f) => {
       try { return { f, r: await fileText(f.id, token, 150000) }; }
-      catch (e) { return { f, err: reason(e.message) }; }
+      catch (e) { console.warn('Drive read failed for ' + f.title + ': ' + e.message + ' ' + (e.detail || '')); return { f, err: driveReason(e) }; }
     }));
     for (const g of got) (g.r ? read : skipped).push(g.r ? g : `${g.f.title} (${g.err})`);
   }
@@ -168,4 +168,27 @@ async function gather(token, topic) {
   };
 }
 
-module.exports = { gather };
+function relevant(text, topic, budget) {
+  if (text.length <= budget) return text;
+  const stems = stemsOf(topic || '');
+  if (!stems.length) return text.slice(0, budget);
+  const cs = chunksOf(text);
+  const scores = cs.map((c) => scoreOf(c, stems));
+  if (!scores.some((x) => x > 0)) return text.slice(0, budget);
+  const cand = [];
+  cs.forEach((c, i) => {
+    const near = (scores[i - 1] || 0) > 0 || (scores[i + 1] || 0) > 0;
+    if (scores[i] > 0 || near) cand.push({ i, c: c.slice(0, 1500), s: scores[i] > 0 ? scores[i] : 0.5 });
+  });
+  cand.sort((a, b) => b.s - a.s);
+  let used = 0;
+  const pick = [];
+  for (const p of cand) {
+    if (used + p.c.length > budget) continue;
+    pick.push(p);
+    used += p.c.length;
+  }
+  return pick.sort((a, b) => a.i - b.i).map((p) => p.c.trim()).join('\n...\n');
+}
+
+module.exports = { gather, relevant };

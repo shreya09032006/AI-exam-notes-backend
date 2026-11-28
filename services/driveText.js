@@ -9,8 +9,11 @@ async function dFetch(path, token, asBuffer) {
     signal: AbortSignal.timeout(30000),
   });
   if (!res.ok) {
+    let detail = '';
+    try { detail = ((await res.json()).error || {}).message || ''; } catch { /* ignore */ }
     const err = new Error('Drive ' + res.status);
     err.status = res.status;
+    err.detail = String(detail).slice(0, 200);
     throw err;
   }
   return asBuffer ? Buffer.from(await res.arrayBuffer()) : res.json();
@@ -41,4 +44,19 @@ async function fileText(id, token, maxChars = MAX_CHARS_PER_FILE) {
   return { title: meta.name, text: text.slice(0, maxChars) };
 }
 
-module.exports = { fileText };
+function driveReason(e) {
+  const d = String(e.detail || '');
+  if (e.status === 401 || e.status === 403) {
+    if (/has not been used|disabled|accessNotConfigured|not enabled/i.test(d)) {
+      return 'the Google Drive API is not enabled in your Google Cloud project (APIs & Services > Library > Google Drive API > Enable)';
+    }
+    if (/insufficient|scope/i.test(d)) {
+      return 'Drive permission was not granted - click Connect Google Classroom and tick the Drive checkbox';
+    }
+    return 'Google refused access to this file' + (d ? ' (' + d + ')' : '');
+  }
+  if (e.status === 404) return 'file not found, or your account cannot open it';
+  return e.message || 'could not be read';
+}
+
+module.exports = { fileText, driveReason };
