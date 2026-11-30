@@ -1,17 +1,36 @@
-// Wraps a Gemini model so any API failure (quota, outage, 5xx) falls back to Groq.
+// One Gemini model (GEMINI_MODEL from .env), then Groq straight away if it fails.
 const { groqEnabled, groqGenerate, groqChat } = require('./groqService');
 
 const brief = (err) => String((err && err.message) || err).slice(0, 120);
 const asResult = (text) => ({ response: { text: () => text } });
+const shortName = (m) => String(m.model || '').replace(/^models\//, '');
 
-function createResilientModel(geminiModel) {
+// Same model settings (JSON mode, system prompt) but with the model name from GEMINI_MODEL
+function pickModel(base) {
+  const want = (process.env.GEMINI_MODEL || '').trim();
+  if (!want || want === shortName(base)) return base;
+  try {
+    const { GenerativeModel } = require('@google/generative-ai');
+    return new GenerativeModel(base.apiKey, {
+      model: want,
+      generationConfig: base.generationConfig,
+      safetySettings: base.safetySettings,
+      tools: base.tools,
+      toolConfig: base.toolConfig,
+      systemInstruction: base.systemInstruction,
+    }, base._requestOptions);
+  } catch (e) { return base; }
+}
+
+function createResilientModel(geminiBase) {
+  const geminiModel = pickModel(geminiBase);
   return {
     async generateContent(prompt) {
       try {
         return await geminiModel.generateContent(prompt);
       } catch (err) {
         if (!groqEnabled()) throw err;
-        console.warn(`Gemini failed (${brief(err)}). Falling back to Groq...`);
+        console.warn(`Gemini ${shortName(geminiModel)} failed (${brief(err)}). Falling back to Groq...`);
         try {
           return asResult(await groqGenerate(prompt));
         } catch (groqErr) {

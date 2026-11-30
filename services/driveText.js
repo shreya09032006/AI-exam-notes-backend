@@ -33,11 +33,26 @@ async function fileText(id, token, maxChars = MAX_CHARS_PER_FILE) {
   } else if (mt === 'application/pdf') {
     if (Number(meta.size) > MAX_BYTES) throw new Error('PDF is larger than 15 MB');
     const buf = await dFetch(`/files/${fid}?alt=media&supportsAllDrives=true`, token, true);
-    const { PDFParse } = require('pdf-parse'); // v2 (needs Node 20.16+ / 22.3+)
-    const parser = new PDFParse({ data: buf });
-    try { text = (await parser.getText({ pageJoiner: '' })).text; } finally { await parser.destroy(); }
+    try {
+      const { PDFParse } = require('pdf-parse'); // v2 (needs Node 20.16+ / 22.3+)
+      const parser = new PDFParse({ data: buf });
+      try { text = (await parser.getText({ pageJoiner: '' })).text; } finally { await parser.destroy(); }
+    } catch (e) { text = ''; }
+    if (clean(text).length < 30) text = await require('./visionText').visionText(buf, 'application/pdf'); // scanned PDF
+  } else if (/^image\/(png|jpeg|webp|heic|heif)$/.test(mt)) {
+    if (Number(meta.size) > 10 * 1024 * 1024) throw new Error('image is larger than 10 MB');
+    const buf = await dFetch(`/files/${fid}?alt=media&supportsAllDrives=true`, token, true);
+    text = await require('./visionText').visionText(buf, mt);
+  } else if (mt === 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    || mt === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+    if (Number(meta.size) > 25 * 1024 * 1024) throw new Error('file is larger than 25 MB');
+    const buf = await dFetch(`/files/${fid}?alt=media&supportsAllDrives=true`, token, true);
+    const office = require('./officeText');
+    text = mt.includes('presentationml') ? await office.pptxText(buf) : await office.docxText(buf);
+  } else if (mt === 'text/plain') {
+    text = (await dFetch(`/files/${fid}?alt=media&supportsAllDrives=true`, token, true)).toString('utf8');
   } else {
-    throw new Error('this file type is not supported yet (' + mt + ')');
+    throw new Error('this file type is not supported yet (' + mt + ') - PDF, Google Docs/Slides/Sheets, PPTX, DOCX, images and text files work');
   }
   text = clean(text);
   if (text.length < 30) throw new Error('no readable text found (a scanned/image-only file?)');
