@@ -26,6 +26,20 @@ This is the REST API that powers **Study Genie**, an AI exam-prep platform. It a
 
 ---
 
+## 🖼️ In action
+
+The API powers these screens in the [frontend](https://github.com/shreya09032006/AI-exam-notes-frontend1):
+
+| Dashboard & credits | Classroom notes with diagrams |
+|---|---|
+| ![Dashboard](docs/screenshots/01-dashboard.png) | ![Classroom diagram](docs/screenshots/07-classroom-diagram.png) |
+
+| Exam Cram revision | Past paper analysis |
+|---|---|
+| ![Exam Cram](docs/screenshots/08-exam-cram.png) | ![Past paper analysis](docs/screenshots/10-past-analysis.png) |
+
+---
+
 ## 🚀 What the API does
 
 | Area | Capabilities |
